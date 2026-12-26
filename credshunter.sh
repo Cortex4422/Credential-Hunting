@@ -1735,6 +1735,26 @@ check_docker_kube() {
         -o -path '*/.kube/*.yaml' \) -print0 2>/dev/null)
 }
 
+# Stage 1.13 — mail spools. Mailboxes are per-user files with no extension, so
+# every regular file under the spool is scanned directly (no extension filter).
+# /var/spool/mail is usually a symlink to /var/mail; find -H follows it, and the
+# canonical-path dedup in scan_file stops the same mailbox being scanned twice.
+check_mail_spools() {
+    info "Stage 1.13 — mail spools (/var/mail, /var/spool/mail)"
+    local d f
+    for d in /var/mail /var/spool/mail; do
+        [ -d "$d" ] || continue
+        while IFS= read -r -d '' f; do
+            record_checked "mail" "$f"
+            if [ -r "$f" ]; then
+                scan_file "$f" "mail"
+            else
+                record_skip "$f" "unreadable (need root)"
+            fi
+        done < <(find -H "$d" -type f -print0 2>/dev/null)
+    done
+}
+
 run_system_checks() {
     IN_STAGE1=1
     run_stage1_check check_shell_histories
@@ -1749,6 +1769,7 @@ run_system_checks() {
     run_stage1_check check_wifi
     run_stage1_check check_misc_services
     run_stage1_check check_docker_kube
+    run_stage1_check check_mail_spools
     IN_STAGE1=0
 }
 
